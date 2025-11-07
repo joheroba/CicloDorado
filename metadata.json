@@ -1,0 +1,7 @@
+{
+  "name": "Ciclo Dorado - Plataforma de Arbitraje",
+  "description": "Una herramienta sistemática para que los usuarios alcancen una meta de capitalización utilizando el método de arbitraje de joyas, con un fuerte enfoque en la mitigación de riesgos financieros y legales.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
