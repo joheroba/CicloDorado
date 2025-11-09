@@ -3,27 +3,22 @@ import type { Cycle, CycleDetail, UserConfig, Documentation, Asset } from '../ty
 import { DocumentType, AssetStatus } from '../types';
 import { CalendarIcon, CheckCircleIcon, DocumentArrowUpIcon, FlagIcon, ListBulletIcon, PlayCircleIcon, ScaleIcon, SparklesIcon, BanknotesIcon, VaultIcon } from './IconComponents';
 import Alert from './Alert';
+import { formatCurrency } from './utils';
 
 interface CycleManagerProps {
   cycle: Cycle;
   userConfig: UserConfig;
   onCompleteCycle: (updatedCycle: Cycle) => void;
-  onAssetUpdate: (assets: Asset[]) => void;
+  onUserConfigUpdate: (update: Partial<UserConfig>) => void;
 }
 
-const ChecklistItem: React.FC<{ children: React.ReactNode; isChecked?: boolean; onToggle?: () => void; }> = ({ children, isChecked, onToggle }) => (
-    <li className="flex items-center space-x-3">
-        <input type="checkbox" className="h-4 w-4 rounded border-gray-500 text-amber-500 focus:ring-amber-500 bg-gray-700 cursor-pointer" checked={isChecked} onChange={onToggle} />
-        <span className={`text-gray-300 ${isChecked ? 'line-through text-gray-500' : ''}`}>{children}</span>
-    </li>
-);
-
-const CycleManager: React.FC<CycleManagerProps> = ({ cycle, userConfig, onCompleteCycle, onAssetUpdate }) => {
-  const { dlpDia, bankAccount, assets } = userConfig;
+const CycleManager: React.FC<CycleManagerProps> = ({ cycle, userConfig, onCompleteCycle, onUserConfigUpdate }) => {
+  const { dlpDia, bankAccount, assets, currency } = userConfig;
   const [details, setDetails] = useState<Partial<CycleDetail>>(cycle.details);
   const [documentation, setDocumentation] = useState<Documentation[]>(cycle.documentation);
   const [selectedAssetId, setSelectedAssetId] = useState<string>(assets.length > 0 ? assets[0].id : '');
   const [rescueSuccessMessage, setRescueSuccessMessage] = useState('');
+  const [formErrors, setFormErrors] = useState<{ [key: string]: string }>({});
   
   const selectedAsset = assets.find(a => a.id === selectedAssetId);
 
@@ -47,10 +42,28 @@ const CycleManager: React.FC<CycleManagerProps> = ({ cycle, userConfig, onComple
     };
   };
   const criticalDates = dlpDia > 0 ? getCriticalDates() : null;
+
+  const validateDetails = () => {
+    const errors: { [key: string]: string } = {};
+    if (!details.gramosComprados || details.gramosComprados <= 0) {
+      errors.gramosComprados = 'Debe ser un número positivo.';
+    }
+    if (!details.empenoTasacionReal || details.empenoTasacionReal <= 0) {
+      errors.empenoTasacionReal = 'Debe ser un número positivo.';
+    }
+    if (details.costoInteresesReal === undefined || details.costoInteresesReal < 0) {
+      errors.costoInteresesReal = 'Debe ser un número positivo o cero.';
+    }
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
   
   const handleDetailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const { name, value } = e.target;
       setDetails(prev => ({ ...prev, [name]: parseFloat(value) || 0 }));
+      if (formErrors[name]) {
+        validateDetails(); // Re-validate on change to clear error
+      }
   }
 
   const handleDocumentationChange = (type: DocumentType, url: string) => {
@@ -66,24 +79,31 @@ const CycleManager: React.FC<CycleManagerProps> = ({ cycle, userConfig, onComple
 
     const updatedAssets = assets.map(asset =>
         asset.id === selectedAssetId
-            ? { ...asset, status: AssetStatus.InVault, location: 'Bóveda Principal' }
+            ? { 
+                ...asset, 
+                status: AssetStatus.InVault, 
+                location: 'Bóveda Principal',
+                history: [
+                  ...(asset.history || []),
+                  { timestamp: new Date().toISOString(), event: 'Rescate Pagado', details: 'Activo movido a Bóveda Principal desde la app.'}
+                ]
+              }
             : asset
     );
 
-    onAssetUpdate(updatedAssets);
+    onUserConfigUpdate({ assets: updatedAssets });
 
     setRescueSuccessMessage(`¡Rescate exitoso! El activo "${selectedAsset.name}" está ahora en tu bóveda.`);
     setTimeout(() => setRescueSuccessMessage(''), 4000);
   };
 
   const handleSubmit = () => {
-     if (!details.empenoTasacionReal || !details.gramosComprados || details.costoInteresesReal === undefined) {
-      alert("Por favor, complete todos los detalles financieros reales del ciclo.");
+    if (!validateDetails()) {
       return;
     }
 
-    const capitalObtenido = details.gramosComprados * details.empenoTasacionReal;
-    const costoTotal = cycle.capitalInicialCiclo + details.costoInteresesReal + details.costoMembresiaProv;
+    const capitalObtenido = details.gramosComprados! * details.empenoTasacionReal!;
+    const costoTotal = cycle.capitalInicialCiclo + details.costoInteresesReal! + details.costoMembresiaProv;
     const capitalFinalReal = capitalObtenido - costoTotal + cycle.capitalInicialCiclo;
 
     const updatedCycle: Cycle = {
@@ -98,138 +118,100 @@ const CycleManager: React.FC<CycleManagerProps> = ({ cycle, userConfig, onComple
     };
     onCompleteCycle(updatedCycle);
   };
+  
+  const inputClasses = "mt-1 block w-full bg-gray-700/50 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500 text-gray-200 placeholder-gray-500";
+  const errorInputClasses = "border-red-500 focus:border-red-500 focus:ring-red-500";
 
   return (
     <div className="bg-gray-800 p-6 rounded-xl shadow-2xl space-y-8">
       {/* Header */}
-      <div>
+      <div className="border-b border-gray-700 pb-4">
         <h2 className="text-3xl font-bold text-white flex items-center">
             <PlayCircleIcon className="w-8 h-8 mr-3 text-blue-400"/>
             Ciclo Actual: <span className="text-blue-400 ml-2">#{cycle.numCiclo}</span>
         </h2>
-        <p className="text-gray-400 mt-1">Capital Inicial para este ciclo: {cycle.capitalInicialCiclo.toLocaleString('es-PE', { style: 'currency', currency: 'PEN' })}</p>
+        <p className="text-gray-400 mt-1">Capital Inicial para este ciclo: {formatCurrency(cycle.capitalInicialCiclo, currency)}</p>
       </div>
 
-      {/* Critical Dates */}
-      {criticalDates && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-tour-id="critical-dates">
-            <div className="bg-amber-900/40 p-4 rounded-lg border border-amber-500/50">
-                <h3 className="font-semibold text-amber-300 flex items-center"><CalendarIcon className="w-5 h-5 mr-2"/>Día de Rescate Crítico</h3>
-                <p className="text-lg text-white font-bold">{criticalDates.rescue}</p>
-                <p className="text-xs text-amber-300">(DLP - 5 días)</p>
-            </div>
-             <div className="bg-red-900/40 p-4 rounded-lg border border-red-500/50">
-                <h3 className="font-semibold text-red-300 flex items-center"><FlagIcon className="w-5 h-5 mr-2"/>Día Límite de Pago</h3>
-                <p className="text-lg text-white font-bold">{criticalDates.payment}</p>
-                <p className="text-xs text-red-300">(Fecha final para evitar intereses)</p>
-            </div>
-        </div>
-      )}
-      
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         
-        {/* Left Column: Operations */}
-        <div className="space-y-6">
-            <div className="bg-gray-700/50 p-5 rounded-lg" data-tour-id="asset-management">
-                <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><VaultIcon className="w-5 h-5 mr-2"/>Gestión de Activo</h4>
-                <label htmlFor="asset-select" className="block text-sm font-medium text-gray-300 mb-2">Selecciona el activo para este ciclo:</label>
-                <select 
-                  id="asset-select" 
-                  className="w-full bg-gray-800 border-gray-600 rounded-md shadow-sm"
-                  value={selectedAssetId}
-                  onChange={(e) => setSelectedAssetId(e.target.value)}
-                >
-                  {assets.map(asset => (
-                    <option key={asset.id} value={asset.id}>{asset.name} ({asset.status})</option>
-                  ))}
-                  <option value="new">-- Registrar un Nuevo Activo Físico --</option>
-                </select>
-                {selectedAsset && (
-                  <div className="mt-4 text-sm text-gray-400 bg-gray-900/50 p-3 rounded-md">
-                    <p><strong>Estado:</strong> {selectedAsset.status}</p>
-                    <p><strong>Ubicación:</strong> {selectedAsset.location}</p>
-                    <p><strong>Valor Declarado:</strong> {selectedAsset.declaredValue.toLocaleString('es-PE', { style: 'currency', currency: 'PEN' })}</p>
+        {/* Left Column: Checklist & Dates */}
+        <div className="lg:col-span-2 space-y-6">
+          {criticalDates && (
+            <div className="bg-gray-700/50 p-5 rounded-lg" data-tour-id="critical-dates">
+              <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><CalendarIcon className="w-5 h-5 mr-2"/>Fechas Críticas</h4>
+              <div className="space-y-3">
+                  <div className="bg-amber-900/40 p-3 rounded-md border border-amber-500/50">
+                      <h5 className="font-semibold text-amber-300 text-sm">Día de Rescate Crítico</h5>
+                      <p className="text-md text-white font-bold">{criticalDates.rescue}</p>
                   </div>
-                )}
+                  <div className="bg-red-900/40 p-3 rounded-md border border-red-500/50">
+                      <h5 className="font-semibold text-red-300 text-sm">Día Límite de Pago</h5>
+                      <p className="text-md text-white font-bold">{criticalDates.payment}</p>
+                  </div>
+              </div>
             </div>
+          )}
 
-            {/* Checklist */}
-            <div className="bg-gray-700/50 p-5 rounded-lg">
-                <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><ListBulletIcon className="w-5 h-5 mr-2"/>Checklist Operativo</h4>
-                <ul className="space-y-3">
-                    <ChecklistItem><strong>Investigación:</strong> Confirmar precio del oro y condiciones.</ChecklistItem>
-                    {selectedAsset?.status === AssetStatus.WithUser && <ChecklistItem><strong>Depósito Físico:</strong> Llevar activo al Socio para custodia y verificación.</ChecklistItem>}
-                    <ChecklistItem><strong>Empeño:</strong> Realizar el empeño (físico o digital).</ChecklistItem>
-                    <ChecklistItem><strong>Rescate:</strong> Pagar el préstamo y recuperar las joyas (a bóveda o a domicilio).</ChecklistItem>
-                </ul>
-            </div>
-
-             {/* Transaction Options */}
-            <div className="bg-gray-700/50 p-5 rounded-lg">
-                <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><BanknotesIcon className="w-5 h-5 mr-2"/>Opciones de Transacción</h4>
-                 <div className="space-y-4">
-                    <div>
-                        <h5 className="text-sm font-medium text-gray-300">Recibir dinero del empeño:</h5>
-                        <div className="mt-2 space-y-2 text-sm">
-                            <label className="flex items-center"><input type="radio" name="disbursement" className="h-4 w-4 text-amber-600 border-gray-500" defaultChecked/> <span className="ml-2 text-gray-300">En físico en la casa de empeño</span></label>
-                            <label className={`flex items-center ${!bankAccount ? 'opacity-50' : ''}`}>
-                                <input type="radio" name="disbursement" className="h-4 w-4 text-amber-600 border-gray-500" disabled={!bankAccount}/> 
-                                <span className="ml-2 text-gray-300">Transferencia a mi cuenta registrada</span>
-                            </label>
-                        </div>
-                    </div>
-                    <div>
-                         <button 
-                            onClick={handleRescuePayment}
-                            className="w-full py-2 px-4 rounded-md text-sm font-medium text-gray-900 bg-green-500 hover:bg-green-600 disabled:bg-gray-500 disabled:cursor-not-allowed transition-colors" 
-                            disabled={!bankAccount || !selectedAsset || selectedAsset.status === AssetStatus.InVault}
-                          >
-                            Pagar Rescate desde la App
-                        </button>
-                        {rescueSuccessMessage && (
-                           <p className="mt-2 text-sm text-center text-green-400">{rescueSuccessMessage}</p>
-                        )}
-                    </div>
-                 </div>
-            </div>
+          <div className="bg-gray-700/50 p-5 rounded-lg">
+              <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><ListBulletIcon className="w-5 h-5 mr-2"/>Checklist Operativo</h4>
+              <ul className="space-y-3 text-sm">
+                  <li className="flex items-center space-x-3"><CheckCircleIcon className="w-5 h-5 text-green-500 flex-shrink-0" /> <span className="text-gray-300"><strong>Investigación:</strong> Confirmar precio del oro y condiciones.</span></li>
+                  <li className="flex items-center space-x-3"><CheckCircleIcon className="w-5 h-5 text-gray-600 flex-shrink-0" /> <span className="text-gray-400"><strong>Depósito Físico:</strong> Llevar activo al Socio.</span></li>
+                  <li className="flex items-center space-x-3"><CheckCircleIcon className="w-5 h-5 text-gray-600 flex-shrink-0" /> <span className="text-gray-400"><strong>Empeño:</strong> Realizar el empeño (físico o digital).</span></li>
+                  <li className="flex items-center space-x-3"><CheckCircleIcon className="w-5 h-5 text-gray-600 flex-shrink-0" /> <span className="text-gray-400"><strong>Rescate:</strong> Pagar el préstamo y recuperar las joyas.</span></li>
+              </ul>
+          </div>
         </div>
 
-        {/* Right Column: Financial Details & Documentation */}
-        <div className="space-y-6" data-tour-id="financial-details">
-            <div className="bg-gray-700/50 p-5 rounded-lg">
+        {/* Right Column: Main Operations */}
+        <div className="lg:col-span-3 space-y-6">
+            <div className="bg-gray-700/50 p-5 rounded-lg space-y-4" data-tour-id="asset-management">
+                <h4 className="text-lg font-semibold text-amber-300 flex items-center"><VaultIcon className="w-5 h-5 mr-2"/>Gestión de Activo</h4>
+                <div>
+                    <label htmlFor="asset-select" className="block text-sm font-medium text-gray-300 mb-1">Activo para este ciclo:</label>
+                    <select id="asset-select" className={inputClasses} value={selectedAssetId} onChange={(e) => setSelectedAssetId(e.target.value)}>
+                      {assets.map(asset => <option key={asset.id} value={asset.id}>{asset.name} ({asset.status})</option>)}
+                      <option value="new" disabled>-- Registrar un Nuevo Activo Físico --</option>
+                    </select>
+                </div>
+                <div className="space-y-3">
+                    <h5 className="text-sm font-medium text-gray-300">Opciones de Transacción:</h5>
+                    <button onClick={handleRescuePayment} className="w-full py-2 px-4 rounded-md text-sm font-medium text-gray-900 bg-green-500 hover:bg-green-600 disabled:bg-gray-500 disabled:cursor-not-allowed transition-colors" disabled={!bankAccount || !selectedAsset || selectedAsset.status === AssetStatus.InVault}>
+                        Pagar Rescate desde la App
+                    </button>
+                    {rescueSuccessMessage && <p className="mt-2 text-sm text-center text-green-400">{rescueSuccessMessage}</p>}
+                </div>
+            </div>
+
+            <div className="bg-gray-700/50 p-5 rounded-lg" data-tour-id="financial-details">
                 <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><ScaleIcon className="w-5 h-5 mr-2"/>Detalles Financieros Reales</h4>
                 <div className="space-y-4">
                     <div>
                         <label htmlFor="gramos_comprados" className="block text-sm font-medium text-gray-300">Gramos Comprados</label>
-                        <input type="number" name="gramosComprados" id="gramos_comprados" value={details.gramosComprados || ''} onChange={handleDetailChange} className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md"/>
+                        <input type="number" name="gramosComprados" id="gramos_comprados" value={details.gramosComprados || ''} onChange={handleDetailChange} onBlur={validateDetails} className={`${inputClasses} ${formErrors.gramosComprados ? errorInputClasses : ''}`}/>
+                        {formErrors.gramosComprados && <p className="text-red-400 text-xs mt-1">{formErrors.gramosComprados}</p>}
                     </div>
                     <div>
-                        <label htmlFor="empeno_tasacion_real" className="block text-sm font-medium text-gray-300">Tasación Real por Gramo (S/.)</label>
-                        <input type="number" name="empenoTasacionReal" id="empeno_tasacion_real" value={details.empenoTasacionReal || ''} onChange={handleDetailChange} className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md"/>
+                        <label htmlFor="empeno_tasacion_real" className="block text-sm font-medium text-gray-300">Tasación Real por Gramo ({currency})</label>
+                        <input type="number" name="empenoTasacionReal" id="empeno_tasacion_real" value={details.empenoTasacionReal || ''} onChange={handleDetailChange} onBlur={validateDetails} className={`${inputClasses} ${formErrors.empenoTasacionReal ? errorInputClasses : ''}`}/>
+                        {formErrors.empenoTasacionReal && <p className="text-red-400 text-xs mt-1">{formErrors.empenoTasacionReal}</p>}
                     </div>
                     <div>
-                        <label htmlFor="costo_intereses_real" className="block text-sm font-medium text-gray-300">Costo Intereses Real (S/.)</label>
-                        <input type="number" name="costoInteresesReal" id="costo_intereses_real" value={details.costoInteresesReal || ''} onChange={handleDetailChange} className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md"/>
+                        <label htmlFor="costo_intereses_real" className="block text-sm font-medium text-gray-300">Costo Intereses Real ({currency})</label>
+                        <input type="number" name="costoInteresesReal" id="costo_intereses_real" value={details.costoInteresesReal ?? ''} onChange={handleDetailChange} onBlur={validateDetails} className={`${inputClasses} ${formErrors.costoInteresesReal ? errorInputClasses : ''}`}/>
+                        {formErrors.costoInteresesReal && <p className="text-red-400 text-xs mt-1">{formErrors.costoInteresesReal}</p>}
                     </div>
                 </div>
             </div>
 
             <div className="bg-gray-700/50 p-5 rounded-lg">
                 <h4 className="text-lg font-semibold text-amber-300 flex items-center mb-4"><DocumentArrowUpIcon className="w-5 h-5 mr-2"/>Documentación y Legalidad (LA/FT)</h4>
-                <p className="text-sm text-gray-400 mb-4">Adjunte los enlaces a sus documentos para mantener un registro completo y mitigar riesgos.</p>
                 <div className="space-y-4">
                     {documentation.map(doc => (
                         <div key={doc.tipo}>
                             <label htmlFor={`doc-${doc.tipo}`} className="block text-sm font-medium text-gray-300">{doc.tipo}</label>
-                            <input
-                                type="url"
-                                id={`doc-${doc.tipo}`}
-                                value={doc.urlArchivo || ''}
-                                onChange={(e) => handleDocumentationChange(doc.tipo, e.target.value)}
-                                placeholder="Pegue el enlace al archivo (Google Drive, Dropbox, etc.)"
-                                className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500"
-                            />
+                            <input type="url" id={`doc-${doc.tipo}`} value={doc.urlArchivo || ''} onChange={(e) => handleDocumentationChange(doc.tipo, e.target.value)} placeholder="Pegue el enlace al archivo..." className={inputClasses} />
                         </div>
                     ))}
                 </div>
@@ -241,7 +223,8 @@ const CycleManager: React.FC<CycleManagerProps> = ({ cycle, userConfig, onComple
       <div className="mt-8 pt-6 border-t border-gray-700" data-tour-id="complete-cycle-button">
         <button
           onClick={handleSubmit}
-          className="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-lg font-medium text-gray-900 bg-green-500 hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 focus:ring-offset-gray-800 transition-colors"
+          className="w-full flex items-center justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-lg font-medium text-gray-900 bg-green-500 hover:bg-green-600 disabled:bg-gray-600 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 focus:ring-offset-gray-800 transition-colors"
+          disabled={Object.keys(formErrors).length > 0}
         >
           <SparklesIcon className="w-6 h-6 mr-2"/>
           Completar Ciclo y Recalcular Proyección

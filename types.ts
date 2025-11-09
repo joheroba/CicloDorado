@@ -16,12 +16,32 @@ export enum AssetStatus {
   InTransit = 'En Tránsito',
 }
 
+export interface AssetHistoryEvent {
+  timestamp: string;
+  event: string;
+  details?: string;
+}
+
 export interface Asset {
   id: string;
   name: string;
   declaredValue: number;
   status: AssetStatus;
   location: string; // Partner's name or 'Usuario'
+  history?: AssetHistoryEvent[];
+}
+
+export interface WalletAsset {
+  id: string;
+  symbol: 'PEN' | 'USD' | 'USDT' | 'BTC' | 'KAI';
+  name: string;
+  balance: number;
+}
+
+export interface Wallet {
+  id: string;
+  name: string;
+  assets: WalletAsset[];
 }
 
 export interface UserConfig {
@@ -32,9 +52,24 @@ export interface UserConfig {
   kycStatus: KycStatus;
   userRating: number;
   userReviewCount: number;
+  email: string;
+  emailVerified: boolean;
   bankAccount?: BankAccount;
   assets: Asset[];
   limiteCredito?: number;
+  // New Security Features
+  twoFactorEnabled: boolean;
+  biometricEnabled: boolean;
+  crossDeviceVerified: boolean;
+  // Internationalization & Multi-currency
+  currency: 'PEN' | 'USD';
+  country: 'PE' | 'US';
+  wallets: Wallet[];
+  publicProfileSettings: {
+    showRating: boolean;
+    showKycStatus: boolean;
+    showCycleCount: boolean;
+  };
 }
 
 export enum CycleStatus {
@@ -108,4 +143,41 @@ export interface TourStep {
   title: string;
   content: string;
   action?: () => void;
+}
+
+export interface AutomatedPolicy {
+  id: string;
+  condition: string;
+  action: string;
+  enabled: boolean;
+}
+
+export interface PartnerProfile {
+  id: string;
+  companyName: string;
+  ruc: string;
+  address: string;
+  contactEmail: string;
+  // Internationalization & Multi-currency
+  currency: 'PEN' | 'USD';
+  country: 'PE' | 'US';
+  wallets: Wallet[];
+  // Security
+  emailVerified: boolean;
+  twoFactorEnabled: boolean;
+  biometricEnabled: boolean;
+  crossDeviceVerified: boolean;
+  managedPawnShopIds: string[];
+  // Business Setup
+  businessName?: string;
+  logoUrl?: string;
+  missionStatement?: string;
+  policyDocumentUrl?: string;
+  setupProgress: number; // Percentage 0-100
+  automatedPolicies: AutomatedPolicy[];
+  specialOffer?: string;
+  publicProfileSettings: {
+    showDailyRate: boolean;
+    showSpecialOffers: boolean;
+  };
 }

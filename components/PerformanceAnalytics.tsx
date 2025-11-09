@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Cycle, UserConfig } from '../types';
 import { ChartBarIcon, StarIcon, WandMagicSparklesIcon } from './IconComponents';
+import { formatCurrency } from './utils';
 
 interface PerformanceAnalyticsProps {
   completedCycles: Cycle[];
@@ -24,6 +25,7 @@ const StatCard: React.FC<{ title: string; value: string; isPositive?: boolean, i
 const PerformanceAnalytics: React.FC<PerformanceAnalyticsProps> = ({ completedCycles, userConfig }) => {
   const [aiInsight, setAiInsight] = React.useState<{ observation: string; recommendation: string; steps: string[] } | null>(null);
   const [isLoadingAi, setIsLoadingAi] = React.useState(false);
+  const { currency } = userConfig;
 
   if (completedCycles.length === 0) {
     return (
@@ -83,8 +85,7 @@ const PerformanceAnalytics: React.FC<PerformanceAnalyticsProps> = ({ completedCy
         setIsLoadingAi(false);
     }, 1500);
   };
-
-  const formatCurrency = (value: number) => value.toLocaleString('es-PE', { style: 'currency', currency: 'PEN' });
+  
   const formatPercentage = (value: number) => `${(value * 100).toFixed(2)}%`;
 
   return (
@@ -100,7 +101,7 @@ const PerformanceAnalytics: React.FC<PerformanceAnalyticsProps> = ({ completedCy
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" data-tour-id="kpi-cards">
         <StatCard 
             title="Ganancia Neta Total" 
-            value={formatCurrency(totalProfit)}
+            value={formatCurrency(totalProfit, currency)}
             isPositive={totalProfit > 0}
             description="Suma de las ganancias de todos los ciclos."
         />

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import type { UserConfig, Cycle, BankAccount, Asset, KycStatus } from '../types';
+import type { UserConfig, Cycle, BankAccount, Asset, KycStatus, PartnerProfile, Wallet } from '../types';
 import { CycleStatus, DocumentType } from '../types';
 import ProjectionTable from './ProjectionTable';
 import CycleManager from './CycleManager';
@@ -7,14 +7,15 @@ import PerformanceAnalytics from './PerformanceAnalytics';
 import MarketExplorer from './MarketExplorer';
 import UserProfile from './UserProfile';
 import Vault from './Vault';
+import WalletManager from './WalletManager';
 import useCycleCalculator from '../hooks/useCycleCalculator';
-import { ChartBarIcon, MapPinIcon, PlayCircleIcon, IdentificationIcon, VaultIcon } from './IconComponents';
+import { ChartBarIcon, MapPinIcon, PlayCircleIcon, IdentificationIcon, VaultIcon, WalletIcon } from './IconComponents';
 
 interface DashboardProps {
   userConfig: UserConfig;
-  onKycUpdate: (status: KycStatus) => void;
-  onBankAccountUpdate: (account?: BankAccount) => void;
-  onAssetUpdate: (assets: Asset[]) => void;
+  partnerProfile: PartnerProfile | null;
+  onUserConfigUpdate: (update: Partial<UserConfig>) => void;
+  onPartnerProfileUpdate: (update: Partial<PartnerProfile>) => void;
 }
 
 // Custom hook to read and react to URL hash changes
@@ -39,7 +40,7 @@ const useHash = () => {
   return hash;
 };
 
-const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAccountUpdate, onAssetUpdate }) => {
+const Dashboard: React.FC<DashboardProps> = ({ userConfig, partnerProfile, onUserConfigUpdate, onPartnerProfileUpdate }) => {
   const { calculateInitialProjections } = useCycleCalculator(userConfig);
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [currentCycleIndex, setCurrentCycleIndex] = useState(0);
@@ -53,7 +54,8 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
       initialCycles[0].estado = CycleStatus.EnCurso;
     }
     setCycles(initialCycles);
-  }, [calculateInitialProjections]);
+    setCurrentCycleIndex(0);
+  }, []); // Run only on initial mount
   
   const handleCycleCompletion = useCallback((updatedCycle: Cycle) => {
     setCycles(prevCycles => {
@@ -107,7 +109,51 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
 
         return newCycles;
     });
-}, [userConfig]);
+  }, [userConfig.tasaCrecimientoEst, userConfig.metaCapital]);
+  
+  const handleConfigAndRecalculate = (update: Partial<UserConfig>) => {
+    const newConfig = { ...userConfig, ...update };
+    onUserConfigUpdate(update);
+
+    const completed = cycles.filter(c => c.estado === CycleStatus.Completado);
+    let lastCapital = completed.length > 0
+        ? completed[completed.length - 1].capitalFinalReal!
+        : newConfig.capitalInicialBase;
+    
+    const newProjectedCycles: Cycle[] = [];
+    let cycleCount = completed.length + 1;
+    let safetyBreak = 0;
+
+    while (lastCapital < newConfig.metaCapital && safetyBreak < 200) {
+      const capitalFinalProyectado = lastCapital * (1 + newConfig.tasaCrecimientoEst);
+      newProjectedCycles.push({
+        id: `cycle-${cycleCount}-${Date.now()}`,
+        numCiclo: cycleCount,
+        capitalInicialCiclo: lastCapital,
+        capitalFinalProyectado: capitalFinalProyectado,
+        estado: CycleStatus.Planeado,
+        details: { costoMembresiaProv: 22.73 },
+        documentation: [
+            { tipo: DocumentType.ReciboCompra },
+            { tipo: DocumentType.ContratoEmpeno },
+            { tipo: DocumentType.VoucherPago },
+        ]
+      });
+      lastCapital = capitalFinalProyectado;
+      cycleCount++;
+      safetyBreak++;
+    }
+
+    if (newProjectedCycles.length > 0) {
+      newProjectedCycles[0].estado = CycleStatus.EnCurso;
+    }
+    
+    const finalCycles = [...completed, ...newProjectedCycles];
+    setCycles(finalCycles);
+    
+    const newCurrentIndex = finalCycles.findIndex(c => c.estado === CycleStatus.EnCurso);
+    setCurrentCycleIndex(newCurrentIndex);
+  };
 
 
   const currentCycle = cycles[currentCycleIndex];
@@ -123,7 +169,7 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
                         cycle={currentCycle} 
                         userConfig={userConfig}
                         onCompleteCycle={handleCycleCompletion}
-                        onAssetUpdate={onAssetUpdate}
+                        onUserConfigUpdate={onUserConfigUpdate}
                     />
                 </div>
             ) : (
@@ -135,11 +181,13 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
         case 'analytics':
             return <div data-tour-id="analytics-view"><PerformanceAnalytics completedCycles={completedCycles} userConfig={userConfig} /></div>;
         case 'explorer':
-            return <div data-tour-id="explorer-view"><MarketExplorer /></div>;
+            return <div data-tour-id="explorer-view"><MarketExplorer partnerProfile={partnerProfile} onPartnerProfileUpdate={onPartnerProfileUpdate} userConfig={userConfig} /></div>;
         case 'profile':
-            return <div data-tour-id="profile-view"><UserProfile userConfig={userConfig} onKycUpdate={onKycUpdate} onBankAccountUpdate={onBankAccountUpdate} completedCycles={completedCycles} /></div>;
+            return <div data-tour-id="profile-view"><UserProfile userConfig={userConfig} onUserConfigUpdate={onUserConfigUpdate} completedCycles={completedCycles} /></div>;
         case 'vault':
-            return <div data-tour-id="vault-view"><Vault assets={userConfig.assets} onAssetUpdate={onAssetUpdate} /></div>;
+            return <div data-tour-id="vault-view"><Vault userConfig={userConfig} onUserConfigUpdate={onUserConfigUpdate} /></div>;
+        case 'wallet':
+            return <div data-tour-id="wallet-view"><WalletManager userConfig={userConfig} onUserConfigUpdate={onUserConfigUpdate} /></div>;
         default:
              // Fallback to manager view for unknown hashes
             return currentCycle ? <CycleManager 
@@ -147,7 +195,7 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
                                         cycle={currentCycle} 
                                         userConfig={userConfig} 
                                         onCompleteCycle={handleCycleCompletion}
-                                        onAssetUpdate={onAssetUpdate}
+                                        onUserConfigUpdate={onUserConfigUpdate}
                                      /> : null;
     }
   }
@@ -172,6 +220,7 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
                 <nav className="-mb-px flex space-x-6" aria-label="Tabs">
                     <TabLink tabName="manager" currentTab={activeTab} icon={PlayCircleIcon} label="Ciclo Actual" tourId="manager-tab" />
                     <TabLink tabName="vault" currentTab={activeTab} icon={VaultIcon} label="Mi Bóveda" tourId="vault-tab" />
+                    <TabLink tabName="wallet" currentTab={activeTab} icon={WalletIcon} label="Billetera" tourId="wallet-tab" />
                     <TabLink tabName="analytics" currentTab={activeTab} icon={ChartBarIcon} label="Análisis" tourId="analytics-tab"/>
                     <TabLink tabName="explorer" currentTab={activeTab} icon={MapPinIcon} label="Mercado" />
                     <TabLink tabName="profile" currentTab={activeTab} icon={IdentificationIcon} label="Mi Perfil" tourId="profile-tab" />
@@ -182,7 +231,7 @@ const Dashboard: React.FC<DashboardProps> = ({ userConfig, onKycUpdate, onBankAc
             </div>
         </div>
         <div className="lg:col-span-1">
-          <ProjectionTable cycles={cycles} metaCapital={userConfig.metaCapital} />
+          <ProjectionTable cycles={cycles} userConfig={userConfig} onConfigChange={handleConfigAndRecalculate} />
         </div>
       </div>
     </div>

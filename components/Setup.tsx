@@ -3,8 +3,8 @@ import type { UserConfig } from '../types';
 import { WarningIcon, InfoIcon } from './IconComponents';
 import Alert from './Alert';
 
-interface SetupProps {
-  onSetupComplete: (config: Omit<UserConfig, 'kycStatus' | 'userRating' | 'userReviewCount' | 'assets'>) => void;
+type SetupProps = {
+  onSetupComplete: (config: Omit<UserConfig, 'kycStatus' | 'userRating' | 'userReviewCount' | 'assets' | 'email' | 'emailVerified' | 'twoFactorEnabled' | 'biometricEnabled' | 'crossDeviceVerified' | 'currency' | 'country' | 'wallets' | 'publicProfileSettings'>) => void;
   userPath: 'credit' | 'own';
 }
 
@@ -52,8 +52,10 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
         limiteCredito: userPath === 'credit' ? config.limiteCredito : undefined,
     };
 
-    onSetupComplete(finalConfig as Omit<UserConfig, 'kycStatus' | 'userRating' | 'userReviewCount' | 'assets'>);
+    onSetupComplete(finalConfig as Omit<UserConfig, 'kycStatus' | 'userRating' | 'userReviewCount' | 'assets' | 'email' | 'emailVerified' | 'twoFactorEnabled' | 'biometricEnabled' | 'crossDeviceVerified' | 'currency' | 'country' | 'wallets' | 'publicProfileSettings'>);
   };
+
+  const inputClasses = "mt-1 block w-full bg-gray-700/50 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500 text-gray-200 placeholder-gray-500";
 
   return (
     <div className="max-w-4xl mx-auto bg-gray-800 p-8 rounded-xl shadow-2xl" data-tour-id="setup-form">
@@ -71,7 +73,7 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
               id="metaCapital"
               value={config.metaCapital || ''}
               onChange={handleChange}
-              className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500 text-lg"
+              className={inputClasses}
               placeholder="1000000"
               required
             />
@@ -87,7 +89,7 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
               id="capitalInicialBase"
               value={config.capitalInicialBase || ''}
               onChange={handleChange}
-              className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500 text-lg"
+              className={inputClasses}
               placeholder="3000"
               required
             />
@@ -104,7 +106,7 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
                     min="1"
                     value={config.limiteCredito || ''}
                     onChange={handleChange}
-                    className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500 text-lg"
+                    className={inputClasses}
                     placeholder="10000"
                     required
                 />
@@ -119,7 +121,7 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
                   max="31"
                   value={config.dlpDia || ''}
                   onChange={handleChange}
-                  className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 text-lg"
+                  className="mt-1 block w-full bg-gray-700/50 border-gray-600 rounded-md shadow-sm focus:ring-red-500 focus:border-red-500 text-gray-200 placeholder-gray-500"
                   placeholder="25"
                   required
                 />
@@ -136,7 +138,7 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
               step="0.0001"
               value={config.tasaCrecimientoEst || ''}
               onChange={handleChange}
-              className="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-amber-500 focus:border-amber-500 text-lg"
+              className={inputClasses}
               placeholder="0.2589"
               required
             />
@@ -164,7 +166,7 @@ const Setup: React.FC<SetupProps> = ({ onSetupComplete, userPath }) => {
               type="checkbox"
               checked={bufferConfirmed}
               onChange={(e) => setBufferConfirmed(e.target.checked)}
-              className="focus:ring-amber-500 h-4 w-4 text-amber-600 border-gray-500 rounded"
+              className="focus:ring-amber-500 h-4 w-4 text-amber-600 border-gray-400 rounded bg-gray-700"
             />
           </div>
           <div className="ml-3 text-sm">
